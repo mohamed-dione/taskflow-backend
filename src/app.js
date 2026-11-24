@@ -17,7 +17,12 @@ const app = express();
 const allowedOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
+<<<<<<< HEAD
    'https://taskflow-front-one-ashen.vercel.app'
+=======
+  'https://taskflow-front-ashen.vercel.app',
+  'https://taskflow-backend-yvt8.onrender.com/'
+>>>>>>> a2e471a (configurer-le-back)
 ];
 
 const corsOptions = {
