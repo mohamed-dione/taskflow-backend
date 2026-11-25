@@ -289,10 +289,12 @@ exports.deleteProject = async (req, res) => {
   }
 };
 
-// Ajouter un membre
+
+// Ajouter un membre par identifiant MongoDB ou adresse e-mail
 exports.addProjectMember = async (req, res) => {
   try {
-    const { userId } = req.body;
+    const { userId, email } = req.body;
+    const identifier = String(userId || email || '').trim();
 
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({
@@ -300,9 +302,9 @@ exports.addProjectMember = async (req, res) => {
       });
     }
 
-    if (!mongoose.isValidObjectId(userId)) {
+    if (!identifier) {
       return res.status(400).json({
-        message: 'Identifiant utilisateur invalide'
+        message: 'Veuillez fournir un identifiant ou un e-mail'
       });
     }
 
@@ -316,11 +318,15 @@ exports.addProjectMember = async (req, res) => {
 
     if (!canManage(project, req)) {
       return res.status(403).json({
-        message: 'Action non autorisée'
+        message: 'Seul le propriétaire ou un administrateur peut ajouter un membre'
       });
     }
 
-    const user = await User.findById(userId);
+    const user = mongoose.isValidObjectId(identifier)
+      ? await User.findById(identifier)
+      : await User.findOne({
+          email: identifier.toLowerCase()
+        });
 
     if (!user) {
       return res.status(404).json({
@@ -328,29 +334,38 @@ exports.addProjectMember = async (req, res) => {
       });
     }
 
-    if (ownerId(project) === String(userId)) {
+    if (ownerId(project) === String(user._id)) {
       return res.status(400).json({
-        message: 'Le propriétaire est déjà membre du projet'
+        message: 'Le propriétaire est déjà associé au projet'
       });
     }
 
-    await Project.findByIdAndUpdate(
-      req.params.id,
-      { $addToSet: { members: userId } }
+    const alreadyMember = memberIds(project).includes(
+      String(user._id)
     );
 
-    const updated = await Project.findById(req.params.id)
-      .populate('owner', 'name email')
-      .populate('members', 'name email');
+    if (alreadyMember) {
+      return res.status(409).json({
+        message: 'Cet utilisateur est déjà membre du projet'
+      });
+    }
+
+    project.members.addToSet(user._id);
+    await project.save();
+
+    await project.populate('owner', 'name email');
+    await project.populate('members', 'name email');
 
     return res.status(200).json({
       message: 'Membre ajouté avec succès',
-      project: updated
+      project
     });
+
   } catch (error) {
     return fail(res, error);
   }
 };
+
 
 // Récupérer le propriétaire et tous les membres sans doublons
 exports.getProjectMembers = async (req, res) => {
@@ -427,14 +442,12 @@ exports.removeProjectMember = async (req, res) => {
 
     if (ownerId(project) === String(userId)) {
       return res.status(400).json({
-        message: 'Impossible de retirer le propriétaire du projet'
+        message: 'Impossible de retirer le propriétaire'
       });
     }
 
-    await Project.findByIdAndUpdate(
-      id,
-      { $pull: { members: userId } }
-    );
+    project.members.pull(userId);
+    await project.save();
 
     const updated = await Project.findById(id)
       .populate('owner', 'name email')
@@ -448,3 +461,4 @@ exports.removeProjectMember = async (req, res) => {
     return fail(res, error);
   }
 };
+
