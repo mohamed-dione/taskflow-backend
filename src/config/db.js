@@ -1,13 +1,16 @@
-const mongoose = require('mongoose');
+﻿const mongoose = require('mongoose');
 
 const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.MONGO_URI);
-    console.log('📦 Connexion à MongoDB réussie');
-  } catch (error) {
-    console.error('❌ Erreur de connexion à MongoDB :', error.message);
-    process.exit(1);
+  if (!process.env.MONGO_URI) {
+    throw new Error('MONGO_URI est absent de la configuration.');
   }
+
+  await mongoose.connect(process.env.MONGO_URI, {
+    dbName: 'taskflow',
+    serverSelectionTimeoutMS: 10000
+  });
+
+  console.log('MongoDB connecté avec succès à la base taskflow');
 };
 
 module.exports = connectDB;
