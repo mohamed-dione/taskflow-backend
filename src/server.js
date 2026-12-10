@@ -1,40 +1,34 @@
-const dns = require('node:dns');
-dns.setServers(['1.1.1.1', '8.8.8.8']);
-
 require('dotenv').config({
   path: require('path').resolve(__dirname, '.env')
 });
 
-const mongoose = require('mongoose');
 const app = require('./app');
+const connectDB = require('./config/db');
 
 const PORT = process.env.PORT || 10000;
 
+const API_URL = process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`;
+const FRONTEND_URL = 'https://taskflow-front-pearl.vercel.app';
+
 async function startServer() {
   try {
-    if (!process.env.MONGO_URI) {
-      throw new Error('MONGO_URI est absent du fichier .env');
-    }
-
-    console.log('🔎 Tentative de connexion à MongoDB Atlas...');
-    await mongoose.connect(process.env.MONGO_URI, {
-      serverSelectionTimeoutMS: 10000
-    });
-    console.log('✅ MongoDB connecté');
+    await connectDB();
 
     const server = app.listen(PORT, () => {
-      console.log(`🚀 Serveur lancé sur http://localhost:${PORT}`);
-      console.log(`📚 Documentation Swagger : http://localhost:${PORT}/api-docs`);
+      console.log(`🚀 TaskFlow API démarrée sur le port ${PORT}`);
+      console.log(`🌐 API : ${API_URL}`);
+      console.log(`📚 Documentation : /api-docs`);
+      console.log(`🔌Port : ${PORT}`);
+      console.log(`🌐 Frontend Vercel : ${FRONTEND_URL}`);
     });
 
-    server.on('error', (err) => {
-      console.error('❌ Erreur du serveur HTTP :', err.message);
-      process.exit(1);
+    server.on('error', (error) => {
+      console.error('❌ Erreur du serveur HTTP :', error.message);
+      process.exitCode = 1;
     });
-  } catch (err) {
-    console.error('❌ Échec du démarrage :', err.message);
-    console.error(err.stack);
-    process.exit(1);
+  } catch (error) {
+    console.error('❌ Échec du démarrage :', error.message);
+    process.exitCode = 1;
   }
 }
 
