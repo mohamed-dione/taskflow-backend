@@ -4,8 +4,8 @@ info:
   version: 1.0.0
   description: Documentation officielle de l'API REST TaskFlow (Projets, Équipes, Tâches, Statistiques).
 servers:
-  - url: http://localhost:5000/api
-    description: Serveur local de développement
+  - url: https://taskflow-backend-ixpg.onrender.com/api
+    description: Serveur Render de production
 components:
   securitySchemes:
     BearerAuth:

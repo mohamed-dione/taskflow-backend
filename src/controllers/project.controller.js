@@ -7,7 +7,8 @@ const uid = (req) => String(
   req.user?.userId || req.user?.id || req.user?._id || req.userId || ''
 );
 
-const isAdmin = (req) => req.user?.role === 'ADMIN';
+const isAdmin = (req) =>
+  String(req.user?.role || '').toUpperCase() === 'ADMIN';
 
 const ownerId = (project) => String(
   project.owner?._id || project.owner || ''
@@ -36,9 +37,10 @@ const fail = (res, error) => {
     });
   }
 
+  console.error('[ProjectController]', error);
+
   return res.status(500).json({
-    message: 'Erreur serveur',
-    error: error.message
+    message: 'Une erreur interne est survenue'
   });
 };
 
@@ -53,16 +55,26 @@ exports.createProject = async (req, res) => {
       });
     }
 
-    const { name, description } = req.body;
+    const { name, description } = req.body || {};
 
-    if (!name || !String(name).trim()) {
+    if (typeof name !== 'string' || !name.trim()) {
       return res.status(400).json({
-        message: 'Le nom du projet est obligatoire'
+        message: 'Le nom du projet est obligatoire et doit être un texte'
+      });
+    }
+
+    if (
+      description !== undefined &&
+      description !== null &&
+      typeof description !== 'string'
+    ) {
+      return res.status(400).json({
+        message: 'La description du projet doit être un texte'
       });
     }
 
     const project = await Project.create({
-      name: String(name).trim(),
+      name: name.trim(),
       description,
       owner: userId,
       members: []
@@ -93,15 +105,25 @@ exports.getProjects = async (req, res) => {
       });
     }
 
-    const page = Math.max(
-      parseInt(req.query.page, 10) || 1,
-      1
-    );
+    const pageValue =
+      req.query.page === undefined ? 1 : Number(req.query.page);
 
-    const limit = Math.min(
-      Math.max(parseInt(req.query.limit, 10) || 8, 1),
-      1000
-    );
+    const limitValue =
+      req.query.limit === undefined ? 8 : Number(req.query.limit);
+
+    if (
+      !Number.isSafeInteger(pageValue) ||
+      pageValue < 1 ||
+      !Number.isSafeInteger(limitValue) ||
+      limitValue < 1
+    ) {
+      return res.status(400).json({
+        message: 'Paramètres de pagination invalides'
+      });
+    }
+
+    const page = pageValue;
+    const limit = Math.min(limitValue, 100);
 
     const query = {};
 
@@ -206,7 +228,7 @@ exports.getProjectById = async (req, res) => {
 // Modifier un projet
 exports.updateProject = async (req, res) => {
   try {
-    const { name, description } = req.body;
+    const { name, description } = req.body || {};
 
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({
@@ -229,12 +251,22 @@ exports.updateProject = async (req, res) => {
     }
 
     if (name !== undefined) {
-      if (!String(name).trim()) {
+      if (typeof name !== 'string' || !name.trim()) {
         return res.status(400).json({
-          message: 'Le nom du projet est obligatoire'
+          message: 'Le nom du projet est obligatoire et doit être un texte'
         });
       }
-      project.name = String(name).trim();
+      project.name = name.trim();
+    }
+
+    if (
+      description !== undefined &&
+      description !== null &&
+      typeof description !== 'string'
+    ) {
+      return res.status(400).json({
+        message: 'La description du projet doit être un texte'
+      });
     }
 
     if (description !== undefined) {
@@ -257,43 +289,72 @@ exports.updateProject = async (req, res) => {
 
 // Supprimer un projet et ses tâches
 exports.deleteProject = async (req, res) => {
+  let session;
+
   try {
+    session = await mongoose.startSession();
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({
         message: 'Identifiant du projet invalide'
       });
     }
 
-    const project = await Project.findById(req.params.id);
+    let notFound = false;
+    let forbidden = false;
 
-    if (!project) {
+    await session.withTransaction(async () => {
+      const project = await Project.findById(req.params.id)
+        .session(session);
+
+      if (!project) {
+        notFound = true;
+        return;
+      }
+
+      if (!canManage(project, req)) {
+        forbidden = true;
+        return;
+      }
+
+      await Task.deleteMany(
+        { project: project._id },
+        { session }
+      );
+
+      await Project.deleteOne(
+        { _id: project._id },
+        { session }
+      );
+    });
+
+    if (notFound) {
       return res.status(404).json({
         message: 'Projet non trouvé'
       });
     }
 
-    if (!canManage(project, req)) {
+    if (forbidden) {
       return res.status(403).json({
         message: 'Suppression non autorisée'
       });
     }
-
-    await Task.deleteMany({ project: project._id });
-    await Project.findByIdAndDelete(project._id);
 
     return res.status(200).json({
       message: 'Projet et ses tâches supprimés avec succès'
     });
   } catch (error) {
     return fail(res, error);
+  } finally {
+    if (session) {
+      await session.endSession();
+    }
   }
 };
-
 
 // Ajouter un membre par identifiant MongoDB ou adresse e-mail
 exports.addProjectMember = async (req, res) => {
   try {
-    const { userId, email } = req.body;
+    const { userId, email } = req.body || {};
     const identifier = String(userId || email || '').trim();
 
     if (!mongoose.isValidObjectId(req.params.id)) {

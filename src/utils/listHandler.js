@@ -40,21 +40,3 @@ exports.buildListHandler = (Model, { searchFields = [], baseFilter = () => ({}),
       next(err);
     }
   };
-
-   UTILISATION (dans project.controller.js, task.controller.js, etc.)
-
-   const { buildListHandler } = require('../utils/listHandler');
-   const Project = require('../models/project.model');
-
-   // adapte `owner` au vrai nom du champ dans ton modèle (owner, user, createdBy…)
-   exports.getProjects = buildListHandler(Project, {
-     searchFields: ['name', 'description'],
-     baseFilter: (req) => ({ owner: req.user.id }),
-   });
-
-   const Task = require('../models/task.model');
-   exports.getTasks = buildListHandler(Task, {
-     searchFields: ['title', 'description'],
-     baseFilter: (req) => ({ owner: req.user.id }),
-     populate: 'project',
-   });
